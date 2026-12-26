@@ -1,63 +1,125 @@
-name: Build Geode Mod
+#include "Includes.hpp"
+#include "GamerPopup.hpp"
+#include "PlayLayer.hpp"
+#include "Overlay.hpp"
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - "main"
+#include <Geode/modify/PauseLayer.hpp>
+#include <Geode/ui/Button.hpp>
+#include <Geode/loader/SettingV3.hpp>
 
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        config:
-        - name: Windows
-          os: windows-latest
-          build-type: RelWithDebInfo
+$on_mod(Loaded) {
 
-        - name: macOS
-          os: macos-latest
+    setHookEnabled("PlayLayer::postUpdate", false);
 
-        - name: iOS
-          os: macos-latest
-          target: iOS
+    listenForSettingChanges<int>("overlay-opacity", [](int value) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                overlay->setOpacity(value);
+            }
+        }
+    });
 
-        - name: Android32
-          os: ubuntu-latest
-          target: Android32
+    listenForSettingChanges<float>("speed", [](float) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                if (pl->m_fields->started) {
+                    queueInMainThread([pl = Ref(pl)] {
+                        pl->startGuitarHero(false);
+                    });
+                }
+            }
+        }
+    });
 
-        - name: Android64
-          os: ubuntu-latest
-          target: Android64
+    listenForSettingChanges<std::string>("note-style", [](std::string) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                if (pl->m_fields->started) {
+                    queueInMainThread([pl = Ref(pl)] {
+                        pl->startGuitarHero(false);
+                    });
+                }
+            }
+        }
+    });
 
-    name: ${{ matrix.config.name }}
-    runs-on: ${{ matrix.config.os }}
+    listenForSettingChanges<int>("click-threshold", [](int) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                if (pl->m_fields->started) {
+                    queueInMainThread([pl = Ref(pl)] {
+                        pl->startGuitarHero(false);
+                    });
+                }
+            }
+        }
+    });
 
-    steps:
-      - uses: actions/checkout@v4
+    listenForSettingChanges<bool>("show-accuracy", [](bool) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                if (pl->m_fields->started) {
+                    queueInMainThread([overlay = Ref(overlay)] {
+                        overlay->LABELS();
+                    });
+                }
+            }
+        }
+    });
 
-      - name: Build the mod
-        uses: geode-sdk/build-geode-mod@main
-        with:
-          sdk: v6.2.0
-          bindings: geode-sdk/bindings
-          build-config: ${{ matrix.config.build-type || 'Release' }}
-          export-pdb: true
-          bindings-ref: main
-          combine: true
-          target: ${{ matrix.config.target }}
+    listenForSettingChanges<bool>("show-combo", [](bool) {
+        if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+            if (auto overlay = pl->m_fields->overlay) {
+                if (pl->m_fields->started) {
+                    queueInMainThread([overlay = Ref(overlay)] {
+                        overlay->LABELS();
+                    });
+                }
+            }
+        }
+    });
 
-  package:
-    name: Package builds
-    runs-on: ubuntu-latest
-    needs: ['build']
+    // listenForSettingChanges<bool>("show-combo", [](bool) {
+    //     if (auto pl = static_cast<ProPlayLayer*>(PlayLayer::get())) {
+    //         if (auto overlay = pl->m_fields->overlay) {
+    //             if (pl->m_fields->started) {
+    //                 queueInMainThread([pl = Ref(pl), overlay = Ref(overlay)] {
+    //                     overlay->LABELS();
+    //                 });
+    //             }
+    //         }
+    //     }
+    // });
 
-    steps:
-      - uses: geode-sdk/build-geode-mod/combine@main
-        id: build
+}
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Build Output
-          path: ${{ steps.build.outputs.build-output }}
+class $modify(GeoHeroPauseLayer, PauseLayer) {
+
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        auto spr = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
+
+        auto spr2 = CCSprite::create("icon.png"_spr);
+        spr2->setPosition(spr->getContentSize() / 2.f + CCPoint{0.5f, -0.5f});
+        spr->addChild(spr2);
+        spr->setScale(0.6f);
+
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(GeoHeroPauseLayer::onGeoHero));
+        btn->setID("geohero-button"_spr);
+
+        auto menu = CCMenu::create();
+        menu->setID("geohero-menu"_spr);
+        menu->setPosition({30.f, CCDirector::get()->getWinSize().height / 2.f});
+        menu->addChild(btn);
+
+        this->addChild(menu, 100);
+    }
+
+    void onGeoHero(CCObject*) {
+        if (auto pl = PlayLayer::get()) {
+            GamerPopup::create(pl->m_level)->show();
+        }
+    }
+
+};
